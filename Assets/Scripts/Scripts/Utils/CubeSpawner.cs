@@ -1,25 +1,36 @@
-﻿using System.Collections;
+﻿using ChainCube.Scripts.Cube;
+using System.Collections;
 using UnityEngine;
 
 namespace ChainCube.Scripts.Utils
 {
-    [RequireComponent(typeof(ISwipeDetector))] 
+    [RequireComponent(typeof(ISwipeDetector))]
     public class CubeSpawner : MonoBehaviour
     {
         [SerializeField] private float _spawnDelay = 0.3f;
-
-        [SerializeField] private GameObject _cubePrefab;
-
+        [SerializeField] private CubePool _cubePool;
         [SerializeField] private GameObject _swipeDetectorObject;
 
-
         private ISwipeDetector _swipeDetector;
-
         private Coroutine _spawnRoutine;
 
         private void Start()
         {
-            _swipeDetector = _swipeDetectorObject.GetComponent<ISwipeDetector>();
+            _swipeDetector =
+                _swipeDetectorObject.GetComponent<ISwipeDetector>();
+
+            if (_cubePool == null)
+            {
+                Debug.LogError("CubePool is not assigned!");
+                return;
+            }
+
+            if (_swipeDetector == null)
+            {
+                Debug.LogError("SwipeDetector is not found!");
+                return;
+            }
+
             Subscribe();
         }
 
@@ -30,35 +41,53 @@ namespace ChainCube.Scripts.Utils
 
         private void Unsubscribe()
         {
+            if (_swipeDetector == null)
+                return;
+
             _swipeDetector.onSwipeEnd -= OnSwipeEnd;
         }
 
         private void OnSwipeEnd(Vector2 delta)
         {
-            if (_spawnRoutine == null)
-                _spawnRoutine = StartCoroutine(SpawnWithDelay());
+            if (_spawnRoutine != null)
+                return;
+
+            _spawnRoutine =
+                StartCoroutine(SpawnWithDelay());
         }
 
         private IEnumerator SpawnWithDelay()
         {
             yield return new WaitForSeconds(_spawnDelay);
 
-            if (_cubePrefab == null || !_cubePrefab.scene.IsValid() && _cubePrefab.scene.name != null)
-            {
-                Debug.LogError("❌ INVALID PREFAB! Це об'єкт сцени, а не prefab!");
-                yield break;
-            }
-
-            var instance = Instantiate(_cubePrefab, transform.position, Quaternion.identity);
-
-            InjectCube(instance);
+            SpawnCube();
 
             _spawnRoutine = null;
         }
 
+        private void SpawnCube()
+        {
+            GameObject instance =
+                _cubePool.Get(
+                    transform.position,
+                    Quaternion.identity
+                );
+
+            RandomPointsGenerator generator =
+                instance.GetComponent<RandomPointsGenerator>();
+
+            if (generator != null)
+                generator.Generate();
+
+            InjectCube(instance);
+        }
+
         private void InjectCube(GameObject cube)
         {
-            var dependencies = FindObjectsByType<CubeDependencyInjector>(FindObjectsSortMode.None);
+            var dependencies =
+                FindObjectsByType<CubeDependencyInjector>(
+                    FindObjectsSortMode.None
+                );
 
             foreach (var dependency in dependencies)
             {
